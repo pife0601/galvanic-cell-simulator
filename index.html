@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>화학 전지 시뮬레이터</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Orbitron:wght@500;700&display=swap');
+
+        :root {
+            --bg-color: #0f172a;
+            --glass-bg: rgba(30, 41, 59, 0.7);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --accent: #3b82f6;
+            --accent-glow: rgba(59, 130, 246, 0.5);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, var(--bg-color), #020617);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow-x: hidden;
+        }
+
+        header {
+            margin-top: 40px;
+            text-align: center;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            background: linear-gradient(to right, #38bdf8, #818cf8);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+            letter-spacing: -1px;
+        }
+
+        p.subtitle {
+            color: var(--text-muted);
+            font-size: 1.1rem;
+        }
+
+        main {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+            max-width: 1200px;
+            margin-top: 40px;
+            position: relative;
+        }
+
+        /* Simulator Layout */
+        .simulator-layout {
+            display: flex;
+            flex-direction: row;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            position: relative;
+            margin-bottom: 40px;
+        }
+
+        /* Voltmeter */
+        .voltmeter-container {
+            position: relative;
+            z-index: 10;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5), 0 0 30px var(--accent-glow);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0 20px;
+            width: 360px;
+        }
+
+        .voltmeter-title {
+            font-size: 1rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-bottom: 15px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .gauge {
+            width: 300px;
+            height: 150px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .gauge-bg {
+            width: 300px;
+            height: 300px;
+            border-radius: 50%;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            position: absolute;
+            top: 0;
+            left: 0;
+            box-sizing: border-box;
+            background: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.05) 0%, transparent 70%);
+        }
+
+        .ticks {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+        }
+
+        .tick {
+            position: absolute;
+            width: 2px;
+            height: 15px;
+            background: var(--text-muted);
+            left: 50%;
+            bottom: 50%;
+            transform-origin: bottom center;
+        }
+
+        .tick.major {
+            height: 20px;
+            background: var(--text-main);
+            width: 3px;
+        }
+
+        .tick-label {
+            position: absolute;
+            left: 50%;
+            bottom: 50%;
+            transform-origin: bottom center;
+            color: var(--text-main);
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .tick-label span {
+            display: block;
+            margin-top: -35px;
+            transform: translateX(-50%);
+        }
+
+        .needle-container {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            transform-origin: center center;
+            /* 0V is pointing straight up. -6V is -90deg, +6V is +90deg */
+            transform: rotate(0deg); 
+            transition: transform 1.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .needle {
+            position: absolute;
+            width: 4px;
+            height: 140px;
+            background: #ef4444;
+            left: 50%;
+            bottom: 50%;
+            transform: translateX(-50%);
+            border-radius: 4px 4px 0 0;
+            box-shadow: 0 0 10px rgba(239, 68, 68, 0.8);
+        }
+
+        .needle-center {
+            position: absolute;
+            width: 24px;
+            height: 24px;
+            background: #1e293b;
+            border: 4px solid #ef4444;
+            border-radius: 50%;
+            left: 50%;
+            top: 150px;
+            transform: translate(-50%, -50%);
+            z-index: 5;
+        }
+
+        .digital-display {
+            margin-top: 20px;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px 25px;
+            border-radius: 8px;
+            border: 1px inset rgba(255,255,255,0.1);
+            font-family: 'Orbitron', monospace;
+            font-size: 2.5rem;
+            color: #38bdf8;
+            text-shadow: 0 0 15px rgba(56, 189, 248, 0.5);
+            min-width: 180px;
+            text-align: center;
+            transition: color 0.5s;
+        }
+
+        .digital-display.negative {
+            color: #ef4444;
+            text-shadow: 0 0 15px rgba(239, 68, 68, 0.5);
+        }
+
+        /* Wires */
+        .wire-left {
+            position: absolute;
+            top: 25%;
+            left: 15%;
+            width: 20%;
+            height: 150px;
+            border-top: 3px solid #ef4444;
+            border-left: 3px solid #ef4444;
+            border-radius: 10px 0 0 0;
+            z-index: 1;
+        }
+
+        .wire-right {
+            position: absolute;
+            top: 25%;
+            right: 15%;
+            width: 20%;
+            height: 150px;
+            border-top: 3px solid #3b82f6;
+            border-right: 3px solid #3b82f6;
+            border-radius: 0 10px 0 0;
+            z-index: 1;
+        }
+
+        /* Salt Bridge */
+        .salt-bridge {
+            position: absolute;
+            top: 60%;
+            left: 25%;
+            width: 50%;
+            height: 150px;
+            border: 25px solid rgba(255, 255, 255, 0.2);
+            border-bottom: none;
+            border-radius: 40px 40px 0 0;
+            z-index: 5;
+            box-shadow: inset 0 5px 15px rgba(0,0,0,0.5), 0 -5px 15px rgba(0,0,0,0.2);
+            backdrop-filter: blur(5px);
+        }
+
+        /* Cell */
+        .cell {
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-radius: 20px;
+            padding: 30px;
+            width: 320px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            z-index: 10;
+        }
+
+        .cell h2 {
+            font-size: 1.5rem;
+            margin-bottom: 5px;
+            color: #fff;
+        }
+
+        .cell p.desc {
+            color: var(--text-muted);
+            margin-bottom: 25px;
+            font-size: 0.9rem;
+        }
+
+        .beaker {
+            width: 160px;
+            height: 180px;
+            border: 4px solid rgba(255,255,255,0.3);
+            border-top: none;
+            border-radius: 0 0 20px 20px;
+            position: relative;
+            background: linear-gradient(180deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.1) 100%);
+            box-shadow: inset 0 0 20px rgba(255,255,255,0.1);
+        }
+
+        .liquid {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 70%;
+            background: rgba(56, 189, 248, 0.2);
+            border-radius: 0 0 16px 16px;
+            transition: background 0.5s;
+        }
+
+        .liquid-surface {
+            position: absolute;
+            top: -5px;
+            width: 100%;
+            height: 10px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 50%;
+        }
+
+        .electrode {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 40px;
+            height: 180px;
+            background: #cbd5e1;
+            border-radius: 4px;
+            box-shadow: inset -5px 0 10px rgba(0,0,0,0.3), inset 5px 0 10px rgba(255,255,255,0.5);
+            transition: background 0.5s;
+            z-index: 2;
+        }
+
+        .selector {
+            margin-top: 30px;
+            width: 100%;
+        }
+
+        select {
+            width: 100%;
+            padding: 12px 15px;
+            border-radius: 10px;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid var(--glass-border);
+            color: #fff;
+            font-family: 'Inter', sans-serif;
+            font-size: 1rem;
+            cursor: pointer;
+            outline: none;
+            transition: all 0.3s;
+            appearance: none;
+            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 15px center;
+            background-size: 16px;
+        }
+
+        select:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.3);
+        }
+
+        select option {
+            background: #1e293b;
+            color: #fff;
+        }
+
+        .potential-info {
+            margin-top: 15px;
+            font-size: 0.95rem;
+            color: #94a3b8;
+            background: rgba(0,0,0,0.2);
+            padding: 8px 12px;
+            border-radius: 6px;
+            width: 100%;
+            text-align: center;
+        }
+
+        .formula-container {
+            margin-top: 50px;
+            padding: 20px 40px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            border-radius: 15px;
+            border: 1px solid var(--glass-border);
+            text-align: center;
+            margin-bottom: 50px;
+        }
+
+        .formula-container h3 {
+            color: var(--text-muted);
+            margin-bottom: 10px;
+            font-size: 1rem;
+        }
+
+        .formula {
+            font-size: 1.2rem;
+            font-weight: 600;
+            color: #fff;
+        }
+
+        .formula span.highlight {
+            color: #38bdf8;
+        }
+
+        /* Mobile Responsiveness */
+        @media (max-width: 900px) {
+            .simulator-layout {
+                flex-direction: column;
+            }
+            .voltmeter-container {
+                margin: 40px 0;
+            }
+            .wire-left, .wire-right, .salt-bridge {
+                display: none; /* Wires and salt bridge are tricky in stacked mode, hide them for clean UI */
+            }
+            .cell {
+                width: 100%;
+                max-width: 320px;
+            }
+        }
+
+
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>화학 전지 시뮬레이터</h1>
+        <p class="subtitle">두 물질을 선택하여 표준 전지 전위(E°)를 측정해보세요.</p>
+    </header>
+
+    <main>
+        <div class="simulator-layout">
+            <div class="wire-left"></div>
+            <div class="wire-right"></div>
+            <div class="salt-bridge"></div>
+
+            <!-- Left Cell (Anode typically) -->
+            <div class="cell">
+                <h2>왼쪽 반쪽 전지</h2>
+                <p class="desc">(산화 전극 연결부)</p>
+                
+                <div class="beaker">
+                    <div class="liquid" id="left-liquid">
+                        <div class="liquid-surface"></div>
+                    </div>
+                    <div class="electrode" id="left-electrode"></div>
+                </div>
+
+                <div class="selector">
+                    <select id="left-select">
+                        <option value="f2">F₂ (플루오린 기체)</option>
+                        <option value="cl2">Cl₂ (염소 기체)</option>
+                        <option value="o2">O₂ (산소 기체)</option>
+                        <option value="ag">Ag (은)</option>
+                        <option value="cu">Cu (구리)</option>
+                        <option value="h2">H₂ (수소 기체)</option>
+                        <option value="pb">Pb (납)</option>
+                        <option value="ni">Ni (니켈)</option>
+                        <option value="fe">Fe (철)</option>
+                        <option value="zn" selected>Zn (아연)</option>
+                        <option value="h2o">H₂O (물)</option>
+                        <option value="al">Al (알루미늄)</option>
+                        <option value="li">Li (리튬)</option>
+                    </select>
+                </div>
+                <div class="potential-info" id="left-potential">E° = 0.00 V</div>
+            </div>
+
+            <!-- Voltmeter -->
+            <div class="voltmeter-container">
+                <div class="voltmeter-title">Voltmeter</div>
+                <div class="gauge">
+                    <div class="gauge-bg"></div>
+                    <div class="ticks" id="ticks-container">
+                        <!-- Ticks generated by JS -->
+                    </div>
+                    <div class="needle-container" id="needle-container">
+                        <div class="needle"></div>
+                    </div>
+                    <div class="needle-center"></div>
+                </div>
+                <div class="digital-display" id="digital-display">0.00 V</div>
+            </div>
+
+            <!-- Right Cell (Cathode typically) -->
+            <div class="cell">
+                <h2>오른쪽 반쪽 전지</h2>
+                <p class="desc">(환원 전극 연결부)</p>
+                
+                <div class="beaker">
+                    <div class="liquid" id="right-liquid">
+                        <div class="liquid-surface"></div>
+                    </div>
+                    <div class="electrode" id="right-electrode"></div>
+                </div>
+
+                <div class="selector">
+                    <select id="right-select">
+                        <option value="f2">F₂ (플루오린 기체)</option>
+                        <option value="cl2">Cl₂ (염소 기체)</option>
+                        <option value="o2">O₂ (산소 기체)</option>
+                        <option value="ag">Ag (은)</option>
+                        <option value="cu" selected>Cu (구리)</option>
+                        <option value="h2">H₂ (수소 기체)</option>
+                        <option value="pb">Pb (납)</option>
+                        <option value="ni">Ni (니켈)</option>
+                        <option value="fe">Fe (철)</option>
+                        <option value="zn">Zn (아연)</option>
+                        <option value="h2o">H₂O (물)</option>
+                        <option value="al">Al (알루미늄)</option>
+                        <option value="li">Li (리튬)</option>
+                    </select>
+                </div>
+                <div class="potential-info" id="right-potential">E° = 0.00 V</div>
+            </div>
+        </div>
+        
+        <div class="formula-container">
+            <h3>계산 공식 (표준 상태)</h3>
+            <div class="formula">
+                E°<sub>cell</sub> = E°<sub>환원(오른쪽)</sub> - E°<sub>산화(왼쪽)</sub> = <span id="calc-right">0.00</span> - (<span id="calc-left">0.00</span>) = <span class="highlight" id="calc-total">0.00 V</span>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // Data derived from the user's provided image
+        const substances = [
+            { id: 'f2', name: 'F₂ (플루오린 기체)', value: 2.87, color: '#fca5a5', isGas: true },
+            { id: 'cl2', name: 'Cl₂ (염소 기체)', value: 1.36, color: '#fef08a', isGas: true },
+            { id: 'o2', name: 'O₂ (산소 기체)', value: 1.23, color: '#e0f2fe', isGas: true },
+            { id: 'ag', name: 'Ag (은)', value: 0.80, color: '#e2e8f0', isGas: false },
+            { id: 'cu', name: 'Cu (구리)', value: 0.34, color: '#b45309', isGas: false },
+            { id: 'h2', name: 'H₂ (수소 기체)', value: 0.00, color: '#f8fafc', isGas: true },
+            { id: 'pb', name: 'Pb (납)', value: -0.13, color: '#64748b', isGas: false },
+            { id: 'ni', name: 'Ni (니켈)', value: -0.26, color: '#94a3b8', isGas: false },
+            { id: 'fe', name: 'Fe (철)', value: -0.45, color: '#475569', isGas: false },
+            { id: 'zn', name: 'Zn (아연)', value: -0.76, color: '#cbd5e1', isGas: false },
+            { id: 'h2o', name: 'H₂O (물)', value: -0.83, color: '#38bdf8', isGas: false },
+            { id: 'al', name: 'Al (알루미늄)', value: -1.68, color: '#9ca3af', isGas: false },
+            { id: 'li', name: 'Li (리튬)', value: -3.04, color: '#d8b4fe', isGas: false }
+        ];
+
+        // Max voltage range for the voltmeter (-6V to +6V)
+        const MAX_VOLTAGE = 6;
+
+        // Elements
+        const leftSelect = document.getElementById('left-select');
+        const rightSelect = document.getElementById('right-select');
+        
+        const needleContainer = document.getElementById('needle-container');
+        const digitalDisplay = document.getElementById('digital-display');
+        
+        const leftElectrode = document.getElementById('left-electrode');
+        const rightElectrode = document.getElementById('right-electrode');
+        const leftLiquid = document.getElementById('left-liquid');
+        const rightLiquid = document.getElementById('right-liquid');
+        
+        const leftPotential = document.getElementById('left-potential');
+        const rightPotential = document.getElementById('right-potential');
+
+        const calcLeft = document.getElementById('calc-left');
+        const calcRight = document.getElementById('calc-right');
+        const calcTotal = document.getElementById('calc-total');
+
+        // Draw Voltmeter Ticks
+        function drawTicks() {
+            const container = document.getElementById('ticks-container');
+            // We want to show ticks from -6V to 6V.
+            // -6V = -90deg, 0V = 0deg, 6V = +90deg
+            for (let v = -6; v <= 6; v++) {
+                const angle = (v / MAX_VOLTAGE) * 90;
+                
+                // Add minor ticks (0.5 steps)
+                if (v < 6) {
+                    const minorTick = document.createElement('div');
+                    minorTick.className = 'tick';
+                    minorTick.style.transform = `rotate(${angle + (0.5/MAX_VOLTAGE)*90}deg)`;
+                    container.appendChild(minorTick);
+                }
+
+                // Add major tick
+                const tick = document.createElement('div');
+                tick.className = 'tick major';
+                tick.style.transform = `rotate(${angle}deg)`;
+                
+                // Add Label
+                if (v % 2 === 0 || v === 0) {
+                    const label = document.createElement('div');
+                    label.className = 'tick-label';
+                    label.style.transform = `rotate(${angle}deg)`;
+                    
+                    const span = document.createElement('span');
+                    span.innerText = Math.abs(v);
+                    span.style.transform = `translateX(-50%) rotate(${-angle}deg)`; // keep text upright
+                    
+                    label.appendChild(span);
+                    container.appendChild(label);
+                }
+                
+                container.appendChild(tick);
+            }
+        }
+
+        // Handle Change
+        function updateCell() {
+            const leftId = leftSelect.value;
+            const rightId = rightSelect.value;
+
+            const leftSub = substances.find(s => s.id === leftId);
+            const rightSub = substances.find(s => s.id === rightId);
+
+            // Update visuals
+            updateElectrodeVisuals(leftElectrode, leftLiquid, leftSub);
+            updateElectrodeVisuals(rightElectrode, rightLiquid, rightSub);
+
+            // Update potentials text
+            leftPotential.textContent = `E° = ${leftSub.value > 0 ? '+' : ''}${leftSub.value.toFixed(2)} V`;
+            rightPotential.textContent = `E° = ${rightSub.value > 0 ? '+' : ''}${rightSub.value.toFixed(2)} V`;
+
+            // Calculate Voltage
+            const voltage = rightSub.value - leftSub.value;
+            
+            // Update Formula
+            calcLeft.textContent = `${leftSub.value > 0 ? '+' : ''}${leftSub.value.toFixed(2)}`;
+            calcRight.textContent = `${rightSub.value > 0 ? '+' : ''}${rightSub.value.toFixed(2)}`;
+            calcTotal.textContent = `${voltage > 0 ? '+' : ''}${voltage.toFixed(2)} V`;
+            
+            if(voltage < 0) {
+                calcTotal.style.color = '#ef4444';
+            } else if(voltage > 0) {
+                calcTotal.style.color = '#38bdf8';
+            } else {
+                calcTotal.style.color = '#fff';
+            }
+
+            animateVoltmeter(voltage);
+        }
+
+        function updateElectrodeVisuals(electrodeEl, liquidEl, substance) {
+            // If it's a gas or water, we show an inert Pt electrode (dark gray) and bubble color
+            if (substance.isGas || substance.id === 'h2o') {
+                electrodeEl.style.background = '#475569'; // Pt/Carbon color
+                electrodeEl.style.boxShadow = 'inset -5px 0 10px rgba(0,0,0,0.3), inset 5px 0 10px rgba(255,255,255,0.2)';
+            } else {
+                electrodeEl.style.background = substance.color;
+                electrodeEl.style.boxShadow = 'inset -5px 0 10px rgba(0,0,0,0.3), inset 5px 0 10px rgba(255,255,255,0.5)';
+            }
+            
+            // Adjust liquid color slightly based on substance to give a neat effect
+            // We use the substance color but with high transparency
+            liquidEl.style.background = `${substance.color}33`; // Append 33 for 20% opacity in hex
+        }
+
+        function animateVoltmeter(targetVoltage) {
+            // Rotate needle
+            // -6V = -90deg, +6V = +90deg
+            // angle = (voltage / 6) * 90
+            let angle = (targetVoltage / MAX_VOLTAGE) * 90;
+            
+            // Clamp angle to bounds just in case
+            if (angle > 90) angle = 90;
+            if (angle < -90) angle = -90;
+
+            needleContainer.style.transform = `rotate(${angle}deg)`;
+
+            // Animate digital display
+            let currentStr = digitalDisplay.textContent.replace(' V', '').replace('+', '');
+            let currentVal = parseFloat(currentStr) || 0;
+            
+            // Simple ease out for digital numbers
+            const startTime = performance.now();
+            const duration = 1500;
+
+            if(targetVoltage < 0) {
+                digitalDisplay.classList.add('negative');
+            } else {
+                digitalDisplay.classList.remove('negative');
+            }
+
+            function step(time) {
+                const elapsed = time - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                
+                // easeOutExpo
+                const easeOut = progress === 1 ? 1 : 1 - Math.pow(2, -10 * progress);
+                
+                const current = currentVal + (targetVoltage - currentVal) * easeOut;
+                
+                let displayStr = Math.abs(current).toFixed(2);
+                if(current < -0.005) displayStr = "-" + displayStr;
+                else if(current > 0.005) displayStr = "+" + displayStr;
+                else displayStr = "0.00";
+                
+                digitalDisplay.textContent = `${displayStr} V`;
+
+                if (progress < 1) {
+                    requestAnimationFrame(step);
+                } else {
+                    // Ensure exact final value
+                    let finalStr = Math.abs(targetVoltage).toFixed(2);
+                    if(targetVoltage < 0) finalStr = "-" + finalStr;
+                    else if(targetVoltage > 0) finalStr = "+" + finalStr;
+                    else finalStr = "0.00";
+                    digitalDisplay.textContent = `${finalStr} V`;
+                }
+            }
+            
+            requestAnimationFrame(step);
+        }
+
+        // Setup Event Listeners
+        leftSelect.addEventListener('change', updateCell);
+        rightSelect.addEventListener('change', updateCell);
+
+        // Init
+        drawTicks();
+        updateCell(); // initial calculation
+
+    </script>
+</body>
+</html>
